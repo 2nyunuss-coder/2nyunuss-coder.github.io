@@ -69,7 +69,7 @@ async function start() {
   let section = "Toplantı bilgileri";
   let activeSection = "";
   let grid;
-  function add(label, write, table, row, column) {
+  function add(label, write, table, row, column, choices) {
     if (section !== activeSection) {
       const details = document.createElement("details");
       const summary = document.createElement("summary");
@@ -82,8 +82,17 @@ async function start() {
       activeSection = section;
     }
     const wrapper = document.createElement("label");
-    const input = document.createElement(label === "Analiz bulguları ve önceki aya göre değişim" ? "textarea" : "input");
+    const input = document.createElement(choices ? "select" : /^(Analiz bulguları|Komite kararı|Evet ise DİF)/.test(label) ? "textarea" : "input");
     wrapper.textContent = label;
+    if (choices) {
+      wrapper.className = "question-card";
+      for (const value of ["", ...choices]) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = value || "Yanıt seçiniz";
+        input.append(option);
+      }
+    }
     wrapper.append(input);
     grid.append(wrapper);
     fields.push({id:"S" + (fields.length+1), section, label, input, write, table, row, column});
@@ -124,7 +133,7 @@ async function start() {
         nodes[0].textContent = current.slice(0, match.index) + value + current.slice(match.index + match[0].length);
         nodes[0].setAttributeNS("http://www.w3.org/XML/1998/namespace","xml:space","preserve");
         nodes.slice(1).forEach(t => { t.textContent = ""; });
-      });
+      }, undefined, undefined, undefined, match[0].startsWith("☐ Evet") ? ["Evet","Hayır"] : match[0].startsWith("☐ K") ? ["K","KK","KM"] : undefined);
       fields.at(-1).paragraphIndex = index;
     }
   });
@@ -156,6 +165,36 @@ async function start() {
   }
   const hide = predicate => fields.filter(predicate).forEach(f => { f.input.parentElement.hidden = true; });
   const inSection = (f,code) => f.section.startsWith(code+" ");
+  const difGroups = ["2.1","2.2","2.3","2.5","2.6","2.7","4.5"].map(code => {
+    const group = fields.filter(f => inSection(f,code));
+    const question = group.find(f => f.label === "Uygunsuzluk tespit edildi mi?");
+    const followups = group.filter(f => /^(Evet ise DİF|Komite DİF|DİF no|Dönemde açılan|Aynı gruptan kapatılan|Devreden DİF|Kapatılma oranı|Değerlendirme|Kanıt \/ ek no)/.test(f.label));
+    const opened = followups.find(f => f.label.startsWith("Dönemde açılan"));
+    const closed = followups.find(f => f.label.startsWith("Aynı gruptan kapatılan"));
+    const rate = followups.find(f => f.label.startsWith("Kapatılma oranı"));
+    const feedback = document.createElement("small");
+    rate.input.readOnly = true;
+    rate.input.parentElement.append(feedback);
+    followups.filter(f => /^(Dönemde açılan|Aynı gruptan kapatılan|Devreden DİF)/.test(f.label)).forEach(f => {
+      f.input.type = "number"; f.input.min="0"; f.input.step="1";
+    });
+    const updateRate = () => {
+      const total = num(opened.input.value), part = num(closed.input.value);
+      const percent = total && part <= total ? 100 * part / total : NaN;
+      rate.input.value = Number.isFinite(percent) ? percent.toLocaleString("tr-TR",{maximumFractionDigits:2})+" %" : total === 0 && part === 0 ? "Hesaplanamadı" : "";
+      feedback.textContent = part > total ? "Kapanan DİF sayısı dönem içinde açılan DİF sayısını aşamaz." : Number.isFinite(percent) ? "Oran değerlendirmesi: "+(percent >= 80 ? "K" : percent >= 60 ? "KK" : "KM") : "";
+    };
+    opened.input.addEventListener("input",updateRate);
+    closed.input.addEventListener("input",updateRate);
+    const refresh = () => {
+      followups.forEach(f => { f.input.parentElement.hidden = question.input.value !== "Evet"; });
+      updateRate();
+    };
+    question.input.parentElement.append(document.createTextNode("Komite, il veya merkezî değerlendirici uygunsuzluk tespit etmişse de Evet seçin."));
+    question.input.addEventListener("change",refresh);
+    refresh();
+    return {question,followups,refresh};
+  });
   function make(tag, value) {
     const node = document.createElement(tag);
     if (value !== undefined) node.textContent = value;
@@ -184,21 +223,45 @@ async function start() {
     parent.append(wrap);
     return body;
   }
-  const checked = make("input");
-  checked.type = "checkbox";
-  checked.checked = savedDraft.mhrsSample === true;
-  hide(f => inSection(f,"2.4"));
-  const mhrs = block("2.4"), checkLabel = make("label"), mhrsResult = make("p");
-  checkLabel.className = "check-label";
-  checkLabel.append(checked,make("span","Örnek inceleme yapıldı mı?"));
-  mhrs.append(checkLabel,make("small","10 hasta kontrol edildi ve 10 randevunun tamamı MHRS üzerinden verildiyse işaretle."),mhrsResult);
-  checked.onchange = () => { mhrsResult.textContent = checked.checked ? mhrsText : ""; };
-  checked.onchange();
+  const mhrsAnswer = fields.find(f => f.paragraphIndex === 67).input;
+  const mhrsFields = fields.filter(f => f.table === 69);
+  const mhrs = block("2.4"), mhrsResult = make("p");
+  mhrs.append(make("small","Farklı görüntüleme randevularını örneklem olarak inceleyin; toplam ve MHRS üzerinden verilen sayılarını girin."));
+  const mhrsBody = screenTable(mhrs,["İncelenen örneklem","MHRS üzerinden verilen","MHRS oranı (%)"],[["","",""]]);
+  mhrsFields.forEach((f,index) => {
+    f.input.parentElement.hidden = true;
+    f.input.setAttribute("aria-label",f.label);
+    if (index < 2) { f.input.type="number"; f.input.min="0"; f.input.step="1"; }
+    else f.input.readOnly = true;
+    mhrsBody.rows[0].cells[index].append(f.input);
+  });
+  if (savedDraft.mhrsSample === true && !mhrsAnswer.value) {
+    mhrsAnswer.value = "Evet";
+    mhrsFields[0].input.value = "10";
+    mhrsFields[1].input.value = "10";
+  }
+  function refreshMhrs() {
+    const total = num(mhrsFields[0].input.value), part = num(mhrsFields[1].input.value);
+    mhrsFields[2].input.value = Number.isFinite(total) && Number.isFinite(part) && part <= total
+      ? total ? (100*part/total).toLocaleString("tr-TR",{maximumFractionDigits:2})+" %" : "Hesaplanamadı" : "";
+    mhrsResult.textContent = part > total ? "MHRS sayısı örneklem sayısını aşamaz." : total === 10 && part === 10 && mhrsAnswer.value === "Evet" ? mhrsText : "";
+  }
+  mhrs.append(mhrsResult);
+  mhrs.addEventListener("input",refreshMhrs);
+  mhrsAnswer.addEventListener("change",refreshMhrs);
+  refreshMhrs();
 
   const appointment = block("2.5");
   const appointments = {};
+  const appointmentTargets = {};
+  const appointmentHeaders = ["Tetkik","Randevu verme süresi (gün)","Hedef değer (gün)","Durum"];
   hide(f => inSection(f,"2.5") && f.table === 76);
-  const appointmentBody = screenTable(appointment,["Tetkik","Randevu verme süresi (gün)"],appointmentTypes.map(type => [type,""]));
+  appointment.append(make("small","Hedef gün değerlerini kurumunuzun belirlediği hedeflere göre girin. Algoritmada sayısal hedef belirtilmemiştir."));
+  const appointmentBody = screenTable(appointment,appointmentHeaders,appointmentTypes.map(type => [type,"","",""]));
+  const appointmentStatus = type => {
+    const actual = appointments[type].value, target = appointmentTargets[type].value;
+    return actual === "" || target === "" ? "" : Number(actual) <= Number(target) ? "Hedef içinde" : "Hedef aşıldı";
+  };
   appointmentTypes.forEach((type,index) => {
     const input = make("input");
     input.type = "number"; input.min = "0"; input.step = "any";
@@ -207,6 +270,20 @@ async function start() {
     input.value = savedDraft.appointments?.[type] ?? fields.find(f => f.table === 76 && f.label === "Ortalama (gün) · "+oldType)?.input.value ?? "";
     appointments[type] = input;
     appointmentBody.rows[index].cells[1].append(input);
+    const target = make("input");
+    target.type = "number"; target.min = "0"; target.step = "any";
+    target.setAttribute("aria-label",type+" hedef değer (gün)");
+    target.value = savedDraft.appointmentTargets?.[type] ?? "";
+    appointmentTargets[type] = target;
+    appointmentBody.rows[index].cells[2].append(target);
+    const update = () => {
+      const cell = appointmentBody.rows[index].cells[3];
+      cell.textContent = appointmentStatus(type) || "—";
+      cell.dataset.result = appointmentStatus(type);
+    };
+    input.addEventListener("input",update);
+    target.addEventListener("input",update);
+    update();
   });
   hide(f => inSection(f,"2.7") && f.table === 102);
   const resultDays = block("2.7");
@@ -420,7 +497,7 @@ async function start() {
   });
   const periods = () => [1,2,3].map(month => fields.find(f => f.section === "Toplantı bilgileri" && f.label === month+". ay")?.input.value.trim() || month+". ay");
   const currentMonth = el("current-month");
-  currentMonth.value = savedDraft.currentMonth || "1";
+  currentMonth.value = savedDraft.currentMonth || "3";
   function comparisonMonths() {
     const current = Number(currentMonth.value)-1;
     return [current,...(current === 2 ? [1,0] : current === 1 ? [0,2] : [1,2])];
@@ -497,8 +574,8 @@ async function start() {
   el("save").onclick = action(() => {
     const inputValues = inputs => Object.fromEntries(Object.entries(inputs).map(([name,input]) => [name,input.value]));
     localStorage.setItem(key,JSON.stringify({
-      ...snapshot(),importedMonths,mhrsSample:checked.checked,
-      appointments:inputValues(appointments),experts:expertValues(),
+      ...snapshot(),importedMonths,mhrsSample:mhrsAnswer.value === "Evet" && mhrsFields[0].input.value === "10" && mhrsFields[1].input.value === "10",
+      appointments:inputValues(appointments),appointmentTargets:inputValues(appointmentTargets),experts:expertValues(),
       emergencyTargets:inputValues(emergencyTargets),timingCounts:timingValues(),combinedMrTiming:true,currentMonth:currentMonth.value,difRows:difValues()
     }));
     tell("Taslak kaydedildi.");
@@ -624,6 +701,8 @@ async function start() {
     const updates = getUpdates();
     if (!updates.length) return;
     for (const [field,value] of updates) field.input.value = value;
+    difGroups.forEach(group => group.refresh());
+    refreshMhrs();
     const month = pending.totals ? monthInput.value + ". aya " : "";
     if (pending.totals) {
       const selectedMonth = monthInput.value;
@@ -643,6 +722,11 @@ async function start() {
   });
   function buildReport() {
     const data = snapshot();
+    difGroups.forEach(({question,followups}) => {
+      if (question.input.value !== "Evet") followups.forEach(f => { data[f.id] = ""; });
+    });
+    const sampleTotal = num(mhrsFields[0].input.value), samplePart = num(mhrsFields[1].input.value);
+    if (Number.isFinite(samplePart) && Number.isFinite(sampleTotal) && samplePart > sampleTotal) throw Error("2.4: MHRS sayısı örneklem sayısını aşamaz.");
     const specialistRows = expertValues();
     const trackingReport = updateTracking();
     if (trackingReport.issues.length) throw Error(trackingReport.issues[0]);
@@ -722,15 +806,13 @@ async function start() {
         paragraph(serviceNames[group]+" · Hekimlere göre üç aylık istemler",true),wordTable(doctors.headers,doctors.rows));
       anchors[index].replaceWith(...nodes);
     }
-    if (checked.checked) anchors[67].replaceWith(paragraph(mhrsText));
-    else anchors[67].remove();
-    for (const index of [68,69,70,71,72,73,74]) anchors[index].remove();
+    if (mhrsResult.textContent === mhrsText) anchors[67].after(paragraph(mhrsText));
     function replaceInputTable(index,headers,rows) {
       if (rows.length) anchors[index].replaceWith(wordTable(headers,rows));
       else anchors[index].remove();
     }
-    replaceInputTable(76,["Tetkik","Randevu verme süresi (gün)"],
-      appointmentTypes.map(type => [type,appointments[type].value]).filter(row => row[1] !== ""));
+    replaceInputTable(76,appointmentHeaders,
+      appointmentTypes.map(type => [type,appointments[type].value,appointmentTargets[type].value,appointmentStatus(type)]).filter(row => row[1] !== "" || row[2] !== ""));
     replaceInputTable(91,expertHeads,specialistRows);
     replaceInputTable(102,["Tetkik","İncelenen sayı","Ortalama sonuç / rapor süresi (gün)"],
       modalities.map((type,row) => [type,reportFields(row,1).input.value,reportFields(row,2).input.value])
@@ -909,3 +991,4 @@ async function start() {
   };
 }
 start().catch(error => tell(error.message));
+
