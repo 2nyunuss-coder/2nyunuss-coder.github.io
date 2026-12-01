@@ -34,17 +34,48 @@ input[aria-label$="Toplam çekim"],input[aria-label$="Süre içinde"],input[aria
 .preview-table{overflow-x:auto;margin:8px 0 14px}
 .preview-logo{display:block;max-height:72px;max-width:100%;margin:0 auto 12px}
 #preview-status{margin:0 16px}
+/* SDS 2 değerlendirme ekranı */
+body{max-width:1240px;padding:clamp(12px,3vw,32px);color:#1e3651;background:#f1f5f9}
+h1{font-size:clamp(1.5rem,3vw,2.15rem);letter-spacing:-.035em;margin:16px 0 4px}
+body>a{color:#176a9b;text-decoration:none;font-weight:650}
+.workspace-tools{background:#fff;border:1px solid #d8e2ec;border-radius:14px;padding:20px;margin:18px 0;box-shadow:0 3px 12px #16355209}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.import-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;align-items:end}
+details{border-radius:12px;padding:0;border:1px solid #d5e0eb;box-shadow:0 2px 8px #16355208;overflow:hidden;margin:12px 0}
+summary{padding:18px 20px;background:#fff;color:#163d60;line-height:1.4}
+details[open]>summary{background:#e8f1f8;border-bottom:1px solid #d5e0eb}
+.fields{padding:18px;margin:0;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr))}
+.fields>label{min-width:0;font-size:.9rem;font-weight:600;color:#314c65}
+.fields>label.question-card{background:#f2f7fb;border:1px solid #d8e5ef;border-radius:10px;padding:13px;gap:8px;display:grid;align-content:start}
+input,select,textarea{width:100%;box-sizing:border-box;border:1px solid #b9cbdc;border-radius:8px;background:#fff;color:#17365d;padding:10px;min-height:42px;font:inherit}
+input:focus,select:focus,textarea:focus{outline:2px solid #2686bc;outline-offset:1px}
+input[readonly]{background:#f0f4f8;color:#416077}
+select{cursor:pointer}
+.question-card:has(select option[value="Evet"]:checked){border-color:#86c6a7;background:#eef9f2}
+.question-card:has(select option[value="Hayır"]:checked){border-color:#e5a5a5;background:#fff3f3}
+button{border:1px solid #b6cfdf;border-radius:8px;color:#174768;background:#eef5fa;font-weight:650;min-height:42px;padding:9px 14px;margin:0}
+button:hover:not(:disabled){background:#dceaf4}
+button:disabled{opacity:.55;cursor:not-allowed}
+#save,#word,#apply-import{background:#195b87;border-color:#195b87;color:white}
+.report-block{background:white;padding:15px;border-radius:10px}
+.table-scroll{border:1px solid #dbe5ee;border-radius:8px;max-height:440px}
+td,th{padding:10px;vertical-align:middle}
+td[data-result="Hedef içinde"]{color:#146b43;font-weight:700;background:#e9f7ee}
+td[data-result="Hedef aşıldı"]{color:#a33232;font-weight:700;background:#fcecec}
+@media(max-width:600px){.fields,.workspace-tools{padding:12px}summary{padding:15px}.toolbar button{flex:1}.report-block{padding:8px}}
 </style>
 <a href="./">RPYS ana ekranı</a>
 <h1>SDS 2 Görüntüleme Hizmetleri</h1>
 <p>Toplantı bilgilerine ay adlarını yaz ve her ayın HBYS Excel’ini ilgili ayı seçerek yükle. 2.1–2.3 bölümlerinde her ay ve tetkik için ayrı hekim sıralaması oluşur. Ardından 2.4–2.7 bölümlerini doldur. Taslak bu tarayıcıya kaydedilir.</p>
-<button id="sample">Excel şablonu indir</button><button id="save">Taslağı kaydet</button><button id="preview" type="button" disabled>Word önizleme</button><button id="word">Logolu Word indir</button>
+<section class="workspace-tools" aria-label="Veri ve rapor işlemleri">
+<div class="toolbar"><button id="sample">Excel şablonu indir</button><button id="save">Taslağı kaydet</button><button id="preview" type="button" disabled>Word önizleme</button><button id="word">Logolu Word indir</button></div>
+<div class="import-grid">
 <label>HBYS istem Excel’i, SDS 2 şablonu veya CSV yükle<input type="file" id="file" disabled></label>
 <label>HBYS istem dosyasının ayı<select id="import-month"><option value="1">1. ay</option><option value="2">2. ay</option><option value="3" selected>3. ay</option></select></label>
 <button type="button" id="apply-import" disabled>Forma aktar</button>
 <label>Yüzde değişimi hesabında en güncel ay<select id="current-month"><option value="1">1. ay</option><option value="2">2. ay</option><option value="3">3. ay</option></select></label>
 <button type="button" id="analyze">Üç aylık analiz metnini oluştur</button>
-<p id="status" role="status"></p><div id="form"></div>
+</div><p id="status" role="status"></p></section><div id="form"></div>
 <dialog id="report-preview" aria-labelledby="preview-title">
   <div class="preview-toolbar">
     <strong id="preview-title">Word evrakı önizleme</strong>
@@ -56,5 +87,6 @@ input[aria-label$="Toplam çekim"],input[aria-label$="Süre içinde"],input[aria
 </dialog>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-<script src="rpys-sds2.js?v=20261109-word-preview"></script>
+<script src="rpys-sds2.js?v=20261201-degerlendirme"></script>
 </html>
+
