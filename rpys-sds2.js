@@ -8,6 +8,11 @@ const text = node => textNodes(node).map(t => t.textContent).join("");
 const tell = message => { el("status").textContent = message; };
 const action = fn => async e => { try { await fn(e); } catch (error) { tell(error.message); } };
 const num = value => /^\d+$/.test(String(value).trim()) ? Number(value) : NaN;
+// HBYS branş adları: Acil Tıp, Pratisyen (Acl) ve diğer acil unvanları.
+const isEmergencyBranch = branch => /\b(ACIL|ACL)\b/.test(String(branch ?? "").toLocaleUpperCase("tr").normalize("NFD").replace(/[\u0300-\u036f]/g,""));
+// Yalnızca ilgili hizmete ait istemi bulunan satırları göster.
+// Kaynağında gerçek istem olan farklı branş kayıtları kaybolmasın.
+const visibleRequestRow = item => item.counts.some(count => count > 0);
 
 function requestRows(book) {
   const normalize = value => String(value ?? "").trim().toLocaleUpperCase("tr").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
@@ -518,7 +523,11 @@ async function start() {
         }
       }
     });
-    const ordered = [...entries.values()].sort((a,b) => (a.branch || a.label).localeCompare(b.branch || b.label,"tr") || a.label.localeCompare(b.label,"tr"));
+    const ordered = [...entries.values()].filter(visibleRequestRow).sort((a,b) => {
+      const relevant = item => isEmergencyBranch(item.branch || item.label) === (group === 1);
+      return Number(relevant(b))-Number(relevant(a)) ||
+        (a.branch || a.label).localeCompare(b.branch || b.label,"tr") || a.label.localeCompare(b.label,"tr");
+    });
     const fmt = new Intl.NumberFormat("tr-TR",{maximumFractionDigits:2});
     const rows = ordered.map(item => {
       const labels = kind === "doctorRows" ? [item.branch,item.label] : [item.label];
@@ -544,7 +553,8 @@ async function start() {
         return [{title:groupName+" · "+month+" · "+type+" en çok istem yapan "+(ranked.length === 10 ? "10 hekim" : "hekimler"),
           lines:lines.length ? lines : ["Bu ay istem kaydı yok."]}];
       })) : [];
-    return {headers,rows,top};
+    const exceptions = ordered.filter(item => isEmergencyBranch(item.branch || item.label) !== (group === 1)).length;
+    return {headers,rows,top,exceptions};
   }
   function renderComparisons() {
     groups.forEach(group => {
@@ -556,6 +566,8 @@ async function start() {
         return;
       }
       node.append(make("p",periods().join(" → ")+" · Parantez içinde en eski aydan bu aya değişim"));
+      node.append(make("small","Yalnızca bu hizmette üç aylık dönemde en az bir pozitif istemi bulunan branş ve hekimler gösterilir."));
+      if (doctors.exceptions) node.append(make("p", "HBYS kaynağında bu hizmete ait istemi bulunan "+doctors.exceptions+" farklı branş hekimi de veri kaybını önlemek için gösterilmiştir."));
       for (const {title,lines} of doctors.top) {
         node.append(make("h3",title));
         for (const line of lines) node.append(make("strong",line));
@@ -799,6 +811,8 @@ async function start() {
       const doctors = comparison(group,"doctorRows"), branches = comparison(group,"branchRows");
       if (!doctors.rows.length && !branches.rows.length) continue;
       const nodes = [paragraph(periods().join(" → ")+" · En eski aydan bu aya değişim parantez içindedir.")];
+      nodes.push(paragraph("Yalnızca ilgili hizmette üç aylık dönemde en az bir istemi bulunan branş ve hekimler listelenmiştir."));
+      if (doctors.exceptions) nodes.push(paragraph("HBYS kaynağında bu hizmete ait istemi bulunan "+doctors.exceptions+" farklı branş hekimi de gösterilmiştir."));
       for (const {title,lines} of doctors.top) {
         nodes.push(paragraph(title,true),...lines.map(line => paragraph(line,true)));
       }
